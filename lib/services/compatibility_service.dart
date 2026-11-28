@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import 'friend_service.dart';
 import 'user_service.dart';
 
 class CompatibilityResult {
@@ -187,9 +188,29 @@ class CompatibilityService {
         explanation: 'This friend has turned off taste sharing.',
       );
     }
+    if (!await FriendService.isFriend(otherUid)) {
+      return const CompatibilityResult(
+        band: 'Friends only',
+        reason: 'not-friends',
+        explanation: 'Compatibility is available with friends.',
+      );
+    }
 
-    final mineSnapshot = await _db.collection('taste').doc(_uid).get();
-    final theirsSnapshot = await _db.collection('taste').doc(otherUid).get();
+    DocumentSnapshot<Map<String, dynamic>> mineSnapshot;
+    DocumentSnapshot<Map<String, dynamic>> theirsSnapshot;
+    try {
+      mineSnapshot = await _db.collection('taste').doc(_uid).get();
+      theirsSnapshot = await _db.collection('taste').doc(otherUid).get();
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        return const CompatibilityResult(
+          band: 'Friends only',
+          reason: 'not-friends',
+          explanation: 'Compatibility is available with friends.',
+        );
+      }
+      rethrow;
+    }
     if (!mineSnapshot.exists || !theirsSnapshot.exists) {
       return const CompatibilityResult(
         band: 'Not enough data yet',

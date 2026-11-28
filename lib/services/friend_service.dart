@@ -41,13 +41,21 @@ class FriendService {
 
   static Stream<List<Friendship>> relationships() {
     final controller = StreamController<List<Friendship>>();
-    final items = <String, Friendship>{};
+    final bySource = <String, Map<String, Friendship>>{
+      'participants': {},
+      'sender': {},
+      'recipient': {},
+    };
     StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? participantsSub;
     StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? senderSub;
     StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? recipientSub;
 
     void emit() {
       if (controller.isClosed) return;
+      final items = <String, Friendship>{};
+      for (final source in bySource.values) {
+        items.addAll(source);
+      }
       final sorted = items.values.toList()
         ..sort((a, b) {
           final left = a.createdAt ?? DateTime.fromMillisecondsSinceEpoch(0);
@@ -57,10 +65,11 @@ class FriendService {
       controller.add(sorted);
     }
 
-    void onData(QuerySnapshot<Map<String, dynamic>> snapshot) {
-      for (final document in snapshot.docs) {
-        items[document.id] = Friendship.fromMap(document.data(), document.id);
-      }
+    void onData(String source, QuerySnapshot<Map<String, dynamic>> snapshot) {
+      bySource[source] = {
+        for (final document in snapshot.docs)
+          document.id: Friendship.fromMap(document.data(), document.id),
+      };
       emit();
     }
 
@@ -77,15 +86,24 @@ class FriendService {
     participantsSub = _collection
         .where('participants', arrayContains: _uid)
         .snapshots()
-        .listen(onData, onError: onError);
+        .listen(
+          (snapshot) => onData('participants', snapshot),
+          onError: onError,
+        );
     senderSub = _collection
         .where('userId', isEqualTo: _uid)
         .snapshots()
-        .listen(onData, onError: onError);
+        .listen(
+          (snapshot) => onData('sender', snapshot),
+          onError: onError,
+        );
     recipientSub = _collection
         .where('friendId', isEqualTo: _uid)
         .snapshots()
-        .listen(onData, onError: onError);
+        .listen(
+          (snapshot) => onData('recipient', snapshot),
+          onError: onError,
+        );
 
     return controller.stream;
   }

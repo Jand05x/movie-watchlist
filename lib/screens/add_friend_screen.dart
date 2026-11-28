@@ -115,9 +115,13 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
     }
   }
 
-  Future<List<String>> _genres(String uid) async {
+  Future<List<String>> _genres(UserProfile profile) async {
+    if (!profile.tasteShared ||
+        !await FriendService.isFriend(profile.uid)) {
+      return const [];
+    }
     try {
-      final taste = await TasteService.forUser(uid);
+      final taste = await TasteService.forUser(profile.uid);
       final genres = taste?['genreScores'];
       if (genres is! List) return const [];
       return genres
@@ -288,10 +292,11 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
-                  FutureBuilder<int>(
+                  FutureBuilder<int?>(
                     future: UserService.mutualFriendCount(profile.uid),
                     builder: (context, snapshot) {
-                      final count = snapshot.data ?? 0;
+                      final count = snapshot.data;
+                      if (count == null) return const SizedBox.shrink();
                       return Text(
                         count == 1 ? '1 mutual friend' : '$count mutual friends',
                         style: FlickerText.label,
@@ -301,7 +306,7 @@ class _AddFriendScreenState extends State<AddFriendScreen> {
                     },
                   ),
                   FutureBuilder<List<String>>(
-                    future: _genres(profile.uid),
+                    future: _genres(profile),
                     builder: (context, snapshot) {
                       final genres = snapshot.data ?? const [];
                       if (genres.isEmpty) return const SizedBox.shrink();

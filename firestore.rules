@@ -75,6 +75,14 @@ service cloud.firestore {
       return userId == uid() || acceptedFriend(userId) || discoverableBy(userId);
     }
 
+    function usernameProfileMatchesAfter(username) {
+      let profilePath = /databases/$(database)/documents/users/$(uid());
+      return existsAfter(profilePath)
+          && getAfter(profilePath).data.uid == uid()
+          && getAfter(profilePath).data.username == username
+          && getAfter(profilePath).data.discoverable == true;
+    }
+
     function participant(data) {
       return ('participants' in data) && uid() in data.participants;
     }
@@ -189,11 +197,13 @@ service cloud.firestore {
     }
 
     match /usernames/{username} {
-      allow get: if signedIn() && profileVisible(resource.data.uid);
+      allow get: if signedIn()
+                 && (resource == null || profileVisible(resource.data.uid));
       allow list: if false;
       allow create: if signedIn()
+                    && request.resource.data.keys().hasOnly(['uid'])
                     && request.resource.data.uid == uid()
-                    && get(/databases/$(database)/documents/users/$(uid())).data.discoverable == true;
+                    && usernameProfileMatchesAfter(username);
       allow delete: if false;
       allow update: if false;
     }

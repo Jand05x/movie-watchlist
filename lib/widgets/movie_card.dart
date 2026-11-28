@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/model_helpers.dart';
 import '../theme/brand.dart';
 import 'poster_image.dart';
 
@@ -34,7 +35,7 @@ class MovieCard extends StatelessWidget {
             Stack(
               children: [
                 PosterImage(
-                  path: movie['poster_path'] as String?,
+                  path: textValue(movie['poster_path'] ?? movie['posterPath']),
                   width: width,
                   height: width * 1.3,
                   radius: 10,

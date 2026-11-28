@@ -6,6 +6,10 @@ import '../models/friendship.dart';
 import 'friend_service.dart';
 
 class UserService {
+  static const String rulesUpdateMessage =
+      'Account setup is blocked by Firestore security rules. Deploy the current firestore.rules, then retry.';
+  static const int _maxBlockedUsernameChecks = 5;
+
   static final FirebaseFirestore _db = FirebaseFirestore.instance;
   static final FirebaseAuth _auth = FirebaseAuth.instance;
 
@@ -16,6 +20,22 @@ class UserService {
 
   static String normalize(String value) {
     return value.trim().toLowerCase().replaceFirst(RegExp(r'^@'), '');
+  }
+
+  static String suggestedUsernameRoot(String? email) {
+    final base = normalize(email?.split('@').first ?? 'movie')
+        .replaceAll(RegExp(r'[^a-z0-9_]'), '');
+    if (base.length < 3) return 'movie';
+    return base.length > 20 ? base.substring(0, 20) : base;
+  }
+
+  static String nextUsernameCandidate(String root, int suffix) {
+    final suffixText = suffix.toString();
+    if (suffixText.length >= 20) return suffixText.substring(0, 20);
+
+    final candidate = '$root$suffixText';
+    if (candidate.length <= 20) return candidate;
+    return '${root.substring(0, 20 - suffixText.length)}$suffixText';
   }
 
   static void clearCache() => _cache.clear();
@@ -39,8 +59,43 @@ class UserService {
     final name = normalize(username);
     if (name.isEmpty) return false;
 
-    final document = await _db.collection('usernames').doc(name).get();
-    return document.exists;
+    try {
+      final document = await _db
+          .collection('usernames')
+          .doc(name)
+          .get(const GetOptions(source: Source.server));
+      return document.exists;
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        throw StateError(rulesUpdateMessage);
+      }
+      rethrow;
+    }
+  }
+
+  static Future<({bool taken, bool blocked})> _usernameStatus(
+    String username,
+  ) async {
+    try {
+      return (taken: await isUsernameTaken(username), blocked: false);
+    } on StateError catch (e) {
+      if (e.message == rulesUpdateMessage) return (taken: true, blocked: true);
+      rethrow;
+    }
+  }
+
+  static Future<bool> profileExistsForRecovery(String uid) async {
+    try {
+      final document = await _users
+          .doc(uid)
+          .get(const GetOptions(source: Source.server));
+      return document.exists;
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        throw StateError(rulesUpdateMessage);
+      }
+      rethrow;
+    }
   }
 
   static Future<void> createProfile({required String username}) async {
@@ -55,26 +110,33 @@ class UserService {
     }
 
     final reservation = _db.collection('usernames').doc(name);
-    await _db.runTransaction((transaction) async {
-      final existing = await transaction.get(reservation);
-      if (existing.exists) {
-        throw StateError('That username is already taken.');
-      }
+    try {
+      await _db.runTransaction((transaction) async {
+        final existing = await transaction.get(reservation);
+        if (existing.exists) {
+          throw StateError('That username is already taken.');
+        }
 
-      transaction.set(reservation, {'uid': user.uid});
-      transaction.set(_users.doc(user.uid), {
-        'uid': user.uid,
-        'email': normalize(user.email ?? ''),
-        'username': name,
-        'displayName': name,
-        'bio': '',
-        'avatarUrl': '',
-        'discoverable': true,
-        'tasteShared': true,
-        'schemaVersion': 2,
-        'createdAt': FieldValue.serverTimestamp(),
+        transaction.set(reservation, {'uid': user.uid});
+        transaction.set(_users.doc(user.uid), {
+          'uid': user.uid,
+          'email': normalize(user.email ?? ''),
+          'username': name,
+          'displayName': name,
+          'bio': '',
+          'avatarUrl': '',
+          'discoverable': true,
+          'tasteShared': true,
+          'schemaVersion': 2,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
       });
-    });
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') {
+        throw StateError(rulesUpdateMessage);
+      }
+      rethrow;
+    }
   }
 
   static Future<UserProfile?> ensureProfile() async {
@@ -83,23 +145,22 @@ class UserService {
 
     final document = await _users.doc(user.uid).get();
     if (!document.exists) {
-      final base = normalize(user.email?.split('@').first ?? 'movie')
-          .replaceAll(RegExp(r'[^a-z0-9_]'), '');
-      var root = base.length >= 3 ? base.substring(0, 20) : 'movie';
-      if (root.length < 3) root = 'movie';
+      final root = suggestedUsernameRoot(user.email);
 
       var candidate = root;
       var suffix = 0;
-      while (await isUsernameTaken(candidate)) {
-        suffix += 1;
-        final suffixText = suffix.toString();
-        candidate = suffixText.length >= 20
-            ? suffixText.substring(0, 20)
-            : '$root$suffixText';
-        if (candidate.length > 20) {
-          candidate =
-              '${root.substring(0, 20 - suffixText.length)}$suffixText';
+      var blockedChecks = 0;
+      while (true) {
+        final status = await _usernameStatus(candidate);
+        if (!status.taken) break;
+        if (status.blocked) {
+          blockedChecks += 1;
+          if (blockedChecks >= _maxBlockedUsernameChecks) {
+            throw StateError(rulesUpdateMessage);
+          }
         }
+        suffix += 1;
+        candidate = nextUsernameCandidate(root, suffix);
       }
       await createProfile(username: candidate);
     }
@@ -178,24 +239,6 @@ class UserService {
     final name = normalize(username);
     if (name.isEmpty) return null;
 
-    try {
-      final reservation = await _db
-          .collection('usernames')
-          .doc(name)
-          .get(const GetOptions(source: Source.server));
-      if (reservation.exists) {
-        final uid = reservation.get('uid') as String?;
-        if (uid != null) {
-          final profile = await fetchProfile(uid);
-          if (profile != null &&
-              usernameMatchesProfile(name, profile) &&
-              await canDiscover(profile)) {
-            return profile;
-          }
-        }
-      }
-    } catch (_) {}
-
     final byProfile = await _users
         .where('username', isEqualTo: name)
         .where('discoverable', isEqualTo: true)
@@ -253,29 +296,44 @@ class UserService {
         .toList();
   }
 
-  static Future<int> mutualFriendCount(String otherUid) async {
+  static Future<int?> mutualFriendCount(String otherUid) async {
     final uid = _auth.currentUser?.uid;
     if (uid == null || uid == otherUid) return 0;
 
-    final snapshot = await _db
+    Query<Map<String, dynamic>> query = _db
         .collection('friendships')
         .where('participants', arrayContains: uid)
         .where('status', isEqualTo: 'accepted')
-        .limit(50)
-        .get();
+        .limit(50);
 
     var count = 0;
-    for (final document in snapshot.docs) {
-      final friendship = Friendship.fromMap(document.data(), document.id);
-      final candidate = friendship.otherUser(uid);
-      if (candidate == otherUid) continue;
+    DocumentSnapshot<Map<String, dynamic>>? last;
+    try {
+      while (true) {
+        final snapshot = await (last == null
+            ? query
+            : query.startAfterDocument(last)).get();
+        if (snapshot.docs.isEmpty) break;
 
-      final pair = _db
-          .collection('friendships')
-          .doc(friendshipPairId(candidate, otherUid));
-      final mutual = await pair.get();
-      if (mutual.exists && mutual.get('status') == 'accepted') count += 1;
+        for (final document in snapshot.docs) {
+          final friendship = Friendship.fromMap(document.data(), document.id);
+          final candidate = friendship.otherUser(uid);
+          if (candidate == otherUid) continue;
+
+          final pair = _db
+              .collection('friendships')
+              .doc(friendshipPairId(candidate, otherUid));
+          final mutual = await pair.get();
+          if (mutual.exists && mutual.get('status') == 'accepted') count += 1;
+        }
+
+        if (snapshot.docs.length < 50) break;
+        last = snapshot.docs.last;
+      }
+      return count;
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') return null;
+      rethrow;
     }
-    return count;
   }
 }

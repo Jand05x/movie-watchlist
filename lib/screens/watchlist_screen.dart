@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/model_helpers.dart';
 import '../services/review_service.dart';
 import '../services/watchlist_service.dart';
 import '../theme/brand.dart';
@@ -44,9 +45,11 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     if (rawId is! num) return;
     final id = rawId.toInt();
 
+    var watchlistDeleted = false;
     try {
       final review = await ReviewService.snapshot(id);
       await WatchlistService.remove(id);
+      watchlistDeleted = true;
       if (review != null) await ReviewService.remove(id);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -62,6 +65,11 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
         ),
       );
     } catch (e) {
+      if (watchlistDeleted) {
+        try {
+          await WatchlistService.restore(movie);
+        } catch (_) {}
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Could not remove: $e')),
@@ -190,7 +198,9 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                       child: ListTile(
                         contentPadding: const EdgeInsets.all(10),
                         leading: PosterImage(
-                          path: movie['poster_path'] as String?,
+                          path: textValue(
+                            movie['poster_path'] ?? movie['posterPath'],
+                          ),
                           width: 52,
                           height: 76,
                           radius: 7,
@@ -199,7 +209,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                               : 'poster-${movie['media_type'] ?? 'movie'}-$id',
                         ),
                         title: Text(
-                          (movie['title'] as String?) ?? 'Untitled',
+                          textValue(movie['title'], 'Untitled'),
                           style: FlickerText.body.copyWith(
                             fontWeight: FontWeight.w700,
                           ),

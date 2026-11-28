@@ -36,13 +36,21 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
   }
 
-  Future<void> _open(Map<String, dynamic> item) async {
+  Future<void> _markRead(Map<String, dynamic> item) async {
     final id = item['id'] as String?;
-    if (id != null) {
-      try {
-        await NotificationService.markRead(id);
-      } catch (_) {}
+    if (id == null || id.isEmpty) return;
+    try {
+      await NotificationService.markRead(id);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not mark as read: $e')),
+      );
     }
+  }
+
+  Future<void> _open(Map<String, dynamic> item) async {
+    await _markRead(item);
     if (!mounted) return;
 
     final type = item['type'] as String?;
@@ -195,9 +203,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       : IconButton(
                           tooltip: 'Mark as read',
                           icon: const Icon(Icons.check),
-                          onPressed: () => NotificationService.markRead(
-                            item['id'] as String,
-                          ),
+                          onPressed: () => _markRead(item),
                         ),
                 ),
               );

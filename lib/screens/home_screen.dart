@@ -43,6 +43,18 @@ class _HomeScreenState extends State<HomeScreen> {
     _recommendations = _loadRecommendations();
   }
 
+  Future<void> _refresh() async {
+    setState(_load);
+    try {
+      await _trending;
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not refresh: $e')),
+      );
+    }
+  }
+
   Future<String?> _loadTopGenre() async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return null;
@@ -143,10 +155,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: () async {
-          setState(_load);
-          await _trending;
-        },
+        onRefresh: _refresh,
         color: FlickerColors.primaryBright,
         child: ListView(
           children: [

@@ -76,8 +76,15 @@ RecapStats computeRecap(List<Review> reviews, DateTime now) {
   var streak = 0;
   var longestStreak = 0;
   for (var index = 0; index < sortedDays.length; index++) {
-    if (index > 0 &&
-        sortedDays[index].difference(sortedDays[index - 1]).inDays == 1) {
+    final day = sortedDays[index];
+    final previous = index > 0 ? sortedDays[index - 1] : null;
+    final expected = previous == null
+        ? null
+        : DateTime(previous.year, previous.month, previous.day + 1);
+    if (expected != null &&
+        day.year == expected.year &&
+        day.month == expected.month &&
+        day.day == expected.day) {
       streak += 1;
     } else {
       streak = 1;

@@ -10,6 +10,10 @@ import 'watchlist_service.dart';
 class RepairService {
   static final FirebaseFirestore _db = FirebaseFirestore.instance;
 
+  static String _message(Object error) {
+    return error is StateError ? error.message : error.toString();
+  }
+
   static Future<void> run() async {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return;
@@ -17,11 +21,17 @@ class RepairService {
     UserService.clearCache();
     var profile = await UserService.fetchProfile(uid);
     if (profile == null) {
-      await UserService.ensureProfile();
+      try {
+        await UserService.ensureProfile();
+      } catch (error) {
+        throw StateError('Could not prepare your profile. ${_message(error)}');
+      }
       profile = await UserService.fetchProfile(uid);
     }
     if (profile == null) {
-      throw StateError('Could not create your profile.');
+      throw StateError(
+        'Could not prepare your profile. No profile was found for this account.',
+      );
     }
     if (profile.schemaVersion >= 2) return;
 
@@ -54,9 +64,9 @@ class RepairService {
       if (rawId is! num) continue;
       final data = <String, dynamic>{
         'tmdb_id': rawId.toInt(),
-        'title': entry['title'] ?? 'Untitled',
-        'poster_path': entry['poster_path'] ?? '',
-        'media_type': entry['media_type'] ?? 'movie',
+        'title': textValue(entry['title'], 'Untitled'),
+        'poster_path': textValue(entry['poster_path']),
+        'media_type': textValue(entry['media_type'], 'movie'),
         'visibility': entry['visibility'] ?? 'private',
         'watched': entry['watched'] == true,
         if (parseDate(entry['added_at']) == null)

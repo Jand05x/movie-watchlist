@@ -22,7 +22,7 @@ class NotificationService {
         .snapshots()
         .map(
           (snapshot) => snapshot.docs.map((document) {
-            return <String, dynamic>{'id': document.id, ...document.data()};
+            return <String, dynamic>{...document.data(), 'id': document.id};
           }).toList(),
         );
   }
@@ -76,10 +76,12 @@ class NotificationService {
 
   static Future<void> markAllRead() async {
     final snapshot = await _for(_uid).where('read', isEqualTo: false).get();
-    final batch = _db.batch();
-    for (final document in snapshot.docs) {
-      batch.update(document.reference, {'read': true});
+    for (var start = 0; start < snapshot.docs.length; start += 500) {
+      final batch = _db.batch();
+      for (final document in snapshot.docs.skip(start).take(500)) {
+        batch.update(document.reference, {'read': true});
+      }
+      await batch.commit();
     }
-    await batch.commit();
   }
 }

@@ -28,9 +28,16 @@ class TmdbService {
       throw Exception('TMDB request failed: ${response.statusCode}');
     }
 
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map) return const [];
 
-    return List<Map<String, dynamic>>.from(data['results'] ?? []);
+    final results = decoded['results'];
+    if (results is! List) return const [];
+
+    return results
+        .whereType<Map>()
+        .map((entry) => Map<String, dynamic>.from(entry))
+        .toList();
   }
 
   // Trending movies this week
@@ -92,7 +99,8 @@ class TmdbService {
     final response = await http.get(uri);
 
     if (response.statusCode == 200) {
-      return jsonDecode(response.body) as Map<String, dynamic>;
+      final decoded = jsonDecode(response.body);
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : null;
     }
 
     throw Exception('TMDB details request failed: ${response.statusCode}');
@@ -110,7 +118,9 @@ class TmdbService {
     final response = await http.get(uri);
 
     if (response.statusCode == 200) {
-      final details = jsonDecode(response.body) as Map<String, dynamic>;
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map) return null;
+      final details = Map<String, dynamic>.from(decoded);
       return {
         ...details,
         'title': details['name'] ?? 'Untitled',

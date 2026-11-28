@@ -35,9 +35,9 @@ class WatchlistService {
 
     return {
       'tmdb_id': id.toInt(),
-      'title': movie['title'] ?? movie['name'] ?? 'Untitled',
-      'poster_path': movie['poster_path'] ?? movie['posterPath'] ?? '',
-      'media_type': movie['media_type'] ?? movie['mediaType'] ?? 'movie',
+      'title': textValue(movie['title'] ?? movie['name'], 'Untitled'),
+      'poster_path': textValue(movie['poster_path'] ?? movie['posterPath']),
+      'media_type': textValue(movie['media_type'] ?? movie['mediaType'], 'movie'),
       'visibility': visibility ?? 'private',
       'watched': watched,
       'rating': ?rating,
@@ -108,9 +108,12 @@ class WatchlistService {
 
   static Stream<List<Map<String, dynamic>>> allEntries() =>
       _col.snapshots().map(
-            (snapshot) => snapshot.docs
-                .map((document) => document.data())
-                .toList(),
+            (snapshot) => snapshot.docs.map((document) {
+              return <String, dynamic>{
+                'tmdb_id': int.tryParse(document.id) ?? 0,
+                ...document.data(),
+              };
+            }).toList(),
           );
 
   static Stream<List<Map<String, dynamic>>> watchlist({
@@ -120,8 +123,8 @@ class WatchlistService {
       final items = List<Map<String, dynamic>>.from(entries);
       items.sort((a, b) {
         if (sort == 'title') {
-          final left = (a['title'] as String?) ?? 'Untitled';
-          final right = (b['title'] as String?) ?? 'Untitled';
+          final left = textValue(a['title'], 'Untitled');
+          final right = textValue(b['title'], 'Untitled');
           return left.toLowerCase().compareTo(right.toLowerCase());
         }
 

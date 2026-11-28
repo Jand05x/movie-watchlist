@@ -62,15 +62,24 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     );
   }
 
+  Future<void> _refresh() async {
+    setState(_load);
+    try {
+      await Future.wait([_trending, _popular, _tv, _topRated]);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not refresh: $e')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Discover')),
       body: RefreshIndicator(
-        onRefresh: () async {
-          setState(_load);
-          await Future.wait([_trending, _popular, _tv, _topRated]);
-        },
+        onRefresh: _refresh,
         color: FlickerColors.primaryBright,
         child: ListView(
           children: [

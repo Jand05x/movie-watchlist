@@ -158,6 +158,23 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
     }
   }
 
+  Future<void> _setVisibility(bool value) async {
+    final id = _tmdbId;
+    if (id == null || !_ready) return;
+
+    final previous = _visibility;
+    final next = value ? 'public' : 'private';
+    setState(() => _visibility = next);
+
+    try {
+      await ReviewService.setVisibility(id, visibility: next);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _visibility = previous);
+      _showMessage('Could not update sharing: $e');
+    }
+  }
+
   Future<void> _saveNote() async {
     if (!_ready || _saving) return;
 
@@ -415,11 +432,7 @@ class _MovieDetailsScreenState extends State<MovieDetailsScreen> {
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             value: _visibility == 'public',
-            onChanged: _ready && !_saving
-                ? (value) => setState(
-                    () => _visibility = value ? 'public' : 'private',
-                  )
-                : null,
+            onChanged: _ready && !_saving ? _setVisibility : null,
             activeThumbColor: FlickerColors.primaryBright,
             secondary: const Icon(
               Icons.people_outline,

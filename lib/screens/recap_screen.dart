@@ -7,6 +7,7 @@ import '../theme/brand.dart';
 import '../widgets/app_error_state.dart';
 import '../widgets/app_loading.dart';
 import '../widgets/movie_card.dart';
+import 'movie_details_screen.dart';
 
 class RecapScreen extends StatelessWidget {
   const RecapScreen({super.key});
@@ -167,7 +168,7 @@ class RecapScreen extends StatelessWidget {
         if (stats.highestRatedMovie != null) ...[
           const SizedBox(height: 24),
           _sectionTitle('Your standout'),
-          _highlightCard(stats.highestRatedMovie!),
+          _highlightCard(context, stats.highestRatedMovie!),
         ],
         const SizedBox(height: 24),
         _sectionTitle('Top genres'),
@@ -193,7 +194,7 @@ class RecapScreen extends StatelessWidget {
               itemCount: stats.watchedMovies.take(10).length,
               separatorBuilder: (context, index) => const SizedBox(width: 10),
               itemBuilder: (context, index) {
-                return _movieCard(stats.watchedMovies[index]);
+                return _movieCard(context, stats.watchedMovies[index]);
               },
             ),
           ),
@@ -246,7 +247,7 @@ class RecapScreen extends StatelessWidget {
     );
   }
 
-  Widget _highlightCard(Review movie) {
+  Widget _highlightCard(BuildContext context, Review movie) {
     return Card(
       color: FlickerColors.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -254,7 +255,7 @@ class RecapScreen extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         child: Row(
           children: [
-            _movieCard(movie, width: 92),
+            _movieCard(context, movie, width: 92),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -287,7 +288,7 @@ class RecapScreen extends StatelessWidget {
     );
   }
 
-  Widget _movieCard(Review movie, {double width = 108}) {
+  Widget _movieCard(BuildContext context, Review movie, {double width = 108}) {
     return MovieCard(
       movie: {
         'id': movie.tmdbId,
@@ -297,6 +298,21 @@ class RecapScreen extends StatelessWidget {
         'vote_average': movie.rating ?? 0,
       },
       width: width,
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => MovieDetailsScreen(
+              movie: {
+                'id': movie.tmdbId,
+                'title': movie.title,
+                'poster_path': movie.posterPath,
+                'media_type': movie.mediaType,
+              },
+            ),
+          ),
+        );
+      },
     );
   }
 
